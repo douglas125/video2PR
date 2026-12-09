@@ -235,7 +235,14 @@ def main():
             print(line)
         print("\n  Next steps:")
         print(f"    1. conda env create -f {env_path}")
-        print("    2. Use /video2pr <video-path> in your coding assistant")
+        print("    2. From your project, run the skill in your assistant:")
+        invocations = {
+            "claude-code": 'Claude Code: /video2pr "path to meeting.mp4"',
+            "codex": 'Codex CLI: $video2pr "path to meeting.mp4"',
+            "copilot": 'GitHub Copilot CLI: Use /video2pr to process "path to meeting.mp4"',
+        }
+        for name in args.assistants:
+            print(f"       {invocations[name]}")
 
 
 if __name__ == "__main__":

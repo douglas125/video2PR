@@ -11,7 +11,7 @@ conda activate video2pr
 
 ## Usage
 
-Use the `/video2pr <path>` skill to process a video recording.
+In Codex, use `$video2pr "path to meeting.mp4"` or select the skill from `/skills`.
 
 ## Project Structure
 

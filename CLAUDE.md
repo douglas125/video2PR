@@ -11,7 +11,7 @@ conda activate video2pr
 
 ## Usage
 
-Use the `/video2pr <path>` skill to process a video recording.
+In Claude Code, use `/video2pr "path to meeting.mp4"`.
 
 ## Project Structure
 

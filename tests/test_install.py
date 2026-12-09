@@ -1,6 +1,7 @@
 """Tests for install_video2pr.py."""
 
 import json
+import re
 import sys
 
 import pytest
@@ -200,7 +201,7 @@ def test_main_force_overwrites(fake_repo, target_dir, monkeypatch):
     assert (skill_dir / "SKILL.md").exists()
 
 
-def test_main_all_three_assistants(fake_repo, target_dir, monkeypatch):
+def test_main_all_three_assistants(fake_repo, target_dir, monkeypatch, capsys):
     monkeypatch.setattr(install, "REPO_ROOT", fake_repo)
     monkeypatch.setattr(
         sys,
@@ -213,6 +214,10 @@ def test_main_all_three_assistants(fake_repo, target_dir, monkeypatch):
     assert (target_dir / ".agents" / "skills" / "video2pr" / "SKILL.md").exists()
     assert (target_dir / ".github" / "skills" / "video2pr" / "SKILL.md").exists()
     assert (target_dir / ".github" / "agents" / "video2pr.agent.md").exists()
+    output = capsys.readouterr().out
+    assert "Claude Code: /video2pr " in output
+    assert "Codex CLI: $video2pr " in output
+    assert "GitHub Copilot CLI: Use /video2pr " in output
 
 
 def test_root_agent_conflict(target_dir):
@@ -278,14 +283,36 @@ def test_legacy_updater_payload_has_all_runtime_dependencies(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
-def test_real_install_is_self_contained(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("assistant", "platform"),
+    [("claude-code", "claude"), ("codex", "codex"), ("copilot", "copilot")],
+)
+def test_real_install_is_self_contained(tmp_path, monkeypatch, assistant, platform):
     import subprocess
 
     from conftest import REPO_ROOT
 
     monkeypatch.setattr(install, "REPO_ROOT", REPO_ROOT)
-    install.install_all(tmp_path, ["codex"], False)
-    scripts = tmp_path / ".agents/skills/video2pr/scripts"
+    target = tmp_path / "nested project"
+    target.mkdir()
+    install.install_all(target, [assistant], False)
+    cfg = install.ASSISTANTS[assistant]
+    skill_dir = cfg["skill_dir"]
+    installed = (target / skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    rendered = import_script("sync_skill.py").render_all()[platform]
+    assert installed == install.rewrite_paths(rendered, skill_dir)
+
+    helper_paths = set(re.findall(r"\bscripts/[\w]+\.py\b", rendered))
+    assert helper_paths
+    for path in helper_paths | {"environment.yml"}:
+        assert f"{skill_dir}/{path}" in installed
+        assert (target / skill_dir / path).is_file()
+    for src, dst in cfg["extra_files"]:
+        assert (target / skill_dir / dst).read_bytes() == (REPO_ROOT / src).read_bytes()
+    for src, dst in cfg["root_files"]:
+        assert (target / dst).read_bytes() == (REPO_ROOT / src).read_bytes()
+
+    scripts = target / skill_dir / "scripts"
     for name in ["transcribe.py", "convert_transcript.py", "extract_audio.py", "extract_frame.py"]:
         result = subprocess.run(
             [sys.executable, str(scripts / name), "--help"],

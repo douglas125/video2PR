@@ -16,26 +16,19 @@ TEMPLATE_PATH = REPO_ROOT / "skill" / "SKILL.md"
 
 SHARED_DESCRIPTION = (
     "description: >-\n"
-    "  Convert a meeting recording into an actionable implementation plan.\n"
-    "  Extracts audio, transcribes with timestamps, analyzes the codebase\n"
-    "  against what was discussed, and produces a concrete plan of what to\n"
-    "  build or change. Argument: path to a video file."
+    "  Use when asked to process a meeting recording for the current repository.\n"
+    "  Takes a meeting video path and produces a timestamped transcript, meeting\n"
+    "  summary, and repository-grounded implementation plan."
 )
 
 CLAUDE_FRONTMATTER = f"""---
 name: video2pr
 {SHARED_DESCRIPTION}
-allowed-tools:
-  - Bash
-  - Read
-  - Write
-  - Glob
-  - EnterPlanMode
-  - ExitPlanMode
+argument-hint: '[video-path]'
 ---"""
 
 
-def _generic_frontmatter(allowed_tools: str) -> str:
+def _generic_frontmatter(argument_hint: str = "") -> str:
     return f"""---
 name: video2pr
 {SHARED_DESCRIPTION}
@@ -44,41 +37,16 @@ compatibility: "Requires conda, ffmpeg, and a Python version compatible with the
 metadata:
   author: douglas125
   version: "1.0"
-allowed-tools: {allowed_tools}
----"""
+{argument_hint}---"""
 
 
-CLAUDE_TOKENS = {
-    "AGENT_ATTRIBUTION": "by Claude ",
-    "CODEBASE_SEARCH_INSTRUCTION": (
-        "use Glob and Read to search the codebase **within the repository root**"
-        " — not the video file's directory"
-    ),
-    "STEP_5_6_TITLE": "Enter Plan Mode",
-    "STEP_5_6_BODY": (
-        "This is the ONLY user approval checkpoint before Phase 6. After writing "
-        "`plan.md` and `progress.md`, promptly use `EnterPlanMode` to present the "
-        "implementation plan for review — do not add extra interaction or delays "
-        "before entering plan mode. Walk through the proposed tasks, highlight the "
-        "top priorities, and let the user approve, adjust, or reprioritize. Use "
-        "`ExitPlanMode` once the user confirms the plan, then proceed to Phase 6."
-    ),
-}
-
-GENERIC_TOKENS = {
-    "AGENT_ATTRIBUTION": "",
-    "CODEBASE_SEARCH_INSTRUCTION": (
-        "search the codebase **within the repository root** using file listing and "
-        "content search tools — not the video file's directory"
-    ),
-    "STEP_5_6_TITLE": "Present Plan for Review",
-    "STEP_5_6_BODY": (
-        "This is the ONLY user approval checkpoint before Phase 6. After writing "
-        "`plan.md` and `progress.md`, present the implementation plan for review. "
-        "Walk through the proposed tasks, highlight the top priorities, and let "
-        "the user approve, adjust, or reprioritize before proceeding to Phase 6."
-    ),
-}
+CLAUDE_CODE_APPROVAL = (
+    "For explicitly selected code work, use native review when available and "
+    "permitted. Use `EnterPlanMode` if needed, then `ExitPlanMode` to present the "
+    "selected implementation for approval. Wait for native approval before editing. "
+    "An approval here applies only to the selected code."
+)
+GENERIC_CODE_APPROVAL = "Follow the host's active mode and approval requirements before editing."
 
 
 class Platform(NamedTuple):
@@ -89,20 +57,20 @@ class Platform(NamedTuple):
 PLATFORMS: dict[str, Platform] = {
     "claude": Platform(
         out_path=REPO_ROOT / ".claude" / "skills" / "video2pr" / "SKILL.md",
-        tokens={**CLAUDE_TOKENS, "FRONTMATTER": CLAUDE_FRONTMATTER},
+        tokens={"CODE_APPROVAL": CLAUDE_CODE_APPROVAL, "FRONTMATTER": CLAUDE_FRONTMATTER},
     ),
     "codex": Platform(
         out_path=REPO_ROOT / ".agents" / "skills" / "video2pr" / "SKILL.md",
         tokens={
-            **GENERIC_TOKENS,
-            "FRONTMATTER": _generic_frontmatter("shell read_file apply_patch list_dir grep_files"),
+            "CODE_APPROVAL": GENERIC_CODE_APPROVAL,
+            "FRONTMATTER": _generic_frontmatter(),
         },
     ),
     "copilot": Platform(
         out_path=REPO_ROOT / ".github" / "skills" / "video2pr" / "SKILL.md",
         tokens={
-            **GENERIC_TOKENS,
-            "FRONTMATTER": _generic_frontmatter("Bash Read Write Glob"),
+            "CODE_APPROVAL": GENERIC_CODE_APPROVAL,
+            "FRONTMATTER": _generic_frontmatter("argument-hint: '[video-path]'\n"),
         },
     ),
 }
