@@ -117,10 +117,11 @@ def split_speaker(text: str) -> tuple[str | None, str]:
     return None, text
 
 
-def parse_vtt(content: str, inline_speakers: bool) -> list[dict]:
-    """Parse cue blocks once; comments must begin a separate NOTE block."""
+def _parse_vtt_cues(content: str, inline_speakers: bool) -> tuple[list[dict], int]:
+    """Parse cue blocks and count malformed cues that were skipped."""
     content = content.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     segments = []
+    skipped_cue_count = 0
     for block in re.split(r"\n[ \t]*\n+", content.strip()):
         lines = block.strip().splitlines()
         if not lines or re.match(r"^(?:WEBVTT|NOTE|STYLE|REGION)(?:[ \t]|$)", lines[0]):
@@ -128,6 +129,7 @@ def parse_vtt(content: str, inline_speakers: bool) -> list[dict]:
         timestamp_index = next((i for i, line in enumerate(lines) if "-->" in line), None)
         if timestamp_index is None:
             print("Warning: skipped VTT block without timestamps", file=sys.stderr)
+            skipped_cue_count += 1
             continue
         match = re.fullmatch(r"(\S+)\s+-->\s+(\S+)(?:[ \t]+.*)?", lines[timestamp_index])
         try:
@@ -138,6 +140,7 @@ def parse_vtt(content: str, inline_speakers: bool) -> list[dict]:
                 raise ValueError("Cue end must follow start")
         except ValueError as exc:
             print(f"Warning: skipped VTT cue: {exc}", file=sys.stderr)
+            skipped_cue_count += 1
             continue
         text = "\n".join(lines[timestamp_index + 1 :]).strip()
         speaker = None
@@ -151,6 +154,11 @@ def parse_vtt(content: str, inline_speakers: bool) -> list[dict]:
             segments.append(
                 {"start": start, "end": end, "text": text, "speaker": speaker, "words": []}
             )
+    return segments, skipped_cue_count
+
+
+def parse_vtt(content: str, inline_speakers: bool) -> list[dict]:
+    segments, _ = _parse_vtt_cues(content, inline_speakers)
     return segments
 
 
@@ -342,18 +350,19 @@ def convert(input_path: Path, output_dir: Path, fmt: str) -> None:
     print(f"Detected format: {fmt}")
 
     # Parse based on format
+    skipped_cue_count = None
     if fmt == "teams_docx":
         segments = parse_teams_docx(input_path)
+    elif fmt in {"teams_vtt", "zoom_vtt", "vtt"}:
+        content = input_path.read_text(encoding="utf-8-sig")
+        segments, skipped_cue_count = _parse_vtt_cues(content, inline_speakers=fmt != "teams_vtt")
     else:
         content = input_path.read_text(encoding="utf-8-sig")
         parsers = {
             "sbv": parse_sbv,
-            "teams_vtt": parse_teams_vtt,
-            "zoom_vtt": parse_zoom_vtt,
             "zoom_txt": parse_zoom_txt,
             "google_txt": parse_google_txt,
             "untimed_txt": parse_untimed,
-            "vtt": parse_zoom_vtt,  # generic VTT uses zoom parser (handles both)
         }
         parser = parsers.get(fmt)
         if parser is None:
@@ -400,6 +409,9 @@ def convert(input_path: Path, output_dir: Path, fmt: str) -> None:
         "segment_count": len(segments),
     }
     transcript = {"segments": segments}
+    if skipped_cue_count is not None:
+        meta["skipped_cue_count"] = skipped_cue_count
+        transcript["skipped_cue_count"] = skipped_cue_count
     outputs = {
         "external_transcript.json": json_bytes(transcript),
         f"external_transcript_original{input_path.suffix}": input_path.read_bytes(),

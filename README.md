@@ -89,7 +89,7 @@ Output goes under `.video2pr/<video-name>/` (add `.video2pr/` to your `.gitignor
 
 The default run ends after presenting the verified local files. Ask to implement selected tasks or prepare GitHub Issues as a follow-up. GitHub writes are previewed and confirmed individually.
 
-Automatic transcript discovery checks only a matching video basename with `.sbv`, `.vtt`, `.txt`, or `.docx`. If several match, choose one. An explicit transcript path or a fresh Whisper request overrides reuse. Zoom, Google Meet, and MS Teams formats are auto-detected. Untimed imports are preserved for speaker enrichment after Whisper supplies timestamps. For some TXT and DOCX formats the cue start is observed and the end is estimated. A failed replacement leaves the prior canonical transcript available.
+Automatic transcript discovery checks only a matching video basename with `.sbv`, `.vtt`, `.txt`, or `.docx`. If several match, choose one. An explicit transcript path or a fresh Whisper request overrides reuse. Zoom, Google Meet, and MS Teams formats are auto-detected. Untimed imports are preserved for speaker enrichment after Whisper supplies timestamps. For some TXT and DOCX formats the cue start is observed and the end is estimated. VTT imports report skipped malformed cues so the plan can flag incomplete coverage. A failed replacement leaves the prior canonical transcript available.
 
 ## Whisper Model Choices
 

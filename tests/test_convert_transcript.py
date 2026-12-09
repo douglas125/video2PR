@@ -76,6 +76,21 @@ def test_parse_vtt_strips_header():
     assert segments[0]["text"] == "Hello world"
 
 
+@pytest.mark.parametrize("broken_cue", ["", "\n\n00:00:broken --> 00:00:06.000\nRevised choice"])
+def test_convert_vtt_records_skipped_cues(tmp_path, broken_cue):
+    source = tmp_path / "meeting.vtt"
+    source.write_text(
+        "WEBVTT\n\nNOTE A comment\n\n00:00:01.000 --> 00:00:05.000\nOriginal choice" + broken_cue,
+        encoding="utf-8",
+    )
+    output = tmp_path / "out"
+    ct.convert(source, output, "vtt")
+
+    for name in ("external_transcript_meta.json", "external_transcript.json", "transcript.json"):
+        artifact = json.loads((output / name).read_text(encoding="utf-8"))
+        assert artifact["skipped_cue_count"] == int(bool(broken_cue))
+
+
 # ── Google TXT parsing ──────────────────────────────────────────────
 
 
