@@ -12,7 +12,7 @@ video2PR works with multiple AI coding assistants:
 | [OpenAI Codex CLI](https://github.com/openai/codex) | `.agents/skills/video2pr/` | Full support |
 | [GitHub Copilot CLI](https://githubnext.com/projects/copilot-cli) | `.github/skills/video2pr/` | Full support |
 
-Each skill folder is fully self-contained - SKILL.md, scripts, and environment.yml are all included.
+Each installed skill folder includes SKILL.md, scripts, and environment.yml.
 
 ## Getting Started
 
@@ -41,7 +41,7 @@ Each skill folder is fully self-contained - scripts and environment.yml are copi
 
 ### Updating
 
-The skill checks dependencies, then checks for updates on each run and notifies you if a newer version is available. To apply, run the updater from the skill directory you installed:
+The skill can check for updates after validating dependencies. If a newer version is available, it can apply the update on request. To apply an update yourself, run the command below from the project directory you installed into.
 
 ```bash
 conda run -n video2pr python .claude/skills/video2pr/scripts/check_update.py --apply
@@ -69,24 +69,27 @@ CI runs `python scripts/sync_skill.py --check` and fails if the generated files 
 
 ### 3. Run it
 
-In your coding assistant, from your project directory:
+From your project directory, invoke the skill in your assistant.
 
-```
-/video2pr path/to/meeting.mp4
-```
+| Assistant | Invocation |
+|-----------|------------|
+| Claude Code | `/video2pr "path to meeting.mp4"` |
+| Codex CLI | `$video2pr "path to meeting.mp4"` or choose the skill from `/skills` |
+| GitHub Copilot CLI | `Use /video2pr to process "path to meeting.mp4"` or select the `video2pr` custom agent from `/agent` |
 
-Output goes to `.video2pr/<video-name>/` (add `.video2pr/` to your `.gitignore`). `source.json` records recording path, size, and modification time. For a different or changed recording with the same basename, choose a different output directory. Legacy outputs without provenance require explicit confirmation before reuse.
+Output goes under `.video2pr/<video-name>/` (add `.video2pr/` to your `.gitignore`). The skill uses a stable suffixed directory if another recording occupies that name. `source.json` records the resolved path, size, and modification time. Legacy outputs without verified provenance require explicit confirmation before reuse.
 
 ## What It Does
 
 1. Extracts audio from video (mp4, mkv, avi, mov, webm)
-2. Detects spoken language with confidence scoring - asks for confirmation if < 80%
-3. Transcribes via Whisper with word-level timestamps, or imports an external transcript (Google Meet SBV/TXT, MS Teams VTT/DOCX, Zoom VTT/TXT) with speaker attribution
-4. Analyzes the codebase against what was discussed and produces a concrete implementation plan (`plan.md`)
-5. Produces `summary.md` with topics, action items, decisions, visual reference commands, and a link to the implementation plan
-6. Optionally creates GitHub Issues from plan tasks (each confirmed individually before creation)
+2. Uses the transcript source you request, a verified cached transcript, a matching sidecar, or Whisper, in that order
+3. On the Whisper route, checks GPU availability and detects language as needed, asking for language confirmation below 80% confidence
+4. Analyzes agreed work against the repository and writes `plan.md` with acceptance criteria and `progress.md` with task status
+5. Writes `summary.md` with decisions, action items, open questions, relevant visuals, and a link to the plan
 
-If a transcript file sits next to the video (same name, `.sbv`/`.vtt`/`.txt`/`.docx` extension), it's picked up automatically. Zoom, Google Meet, and MS Teams formats are auto-detected. Speaker-prefixed TXT and untimed DOCX imports are preserved in `external_transcript.json` for enrichment after Whisper supplies timestamps. TXT/DOCX end times may be estimated; metadata distinguishes observed starts from unknown timing. Unrecognized imports fail without replacing prior transcripts. Untimed imports are stored separately; a prior timestamped transcript survives until Whisper successfully publishes its replacement.
+The default run ends after presenting the verified local files. Ask to implement selected tasks or prepare GitHub Issues as a follow-up. GitHub writes are previewed and confirmed individually.
+
+Automatic transcript discovery checks only a matching video basename with `.sbv`, `.vtt`, `.txt`, or `.docx`. If several match, choose one. An explicit transcript path or a fresh Whisper request overrides reuse. Zoom, Google Meet, and MS Teams formats are auto-detected. Untimed imports are preserved for speaker enrichment after Whisper supplies timestamps. For some TXT and DOCX formats the cue start is observed and the end is estimated. A failed replacement leaves the prior canonical transcript available.
 
 ## Whisper Model Choices
 
@@ -189,6 +192,7 @@ The three `SKILL.md` files under `.claude/`, `.agents/`, and `.github/` are gene
 | `plan.md` | Codebase-grounded implementation plan with prioritized tasks |
 | `progress.md` | Task completion tracker (persists across runs) |
 | `summary.md` | Structured meeting analysis with implementation plan summary |
+| `issues_plan.md` | Issue matches, actions, and outcomes for an explicitly requested issues track |
 | `external_transcript_meta.json` | Source format and timing provenance |
 | `external_transcript.json` | Preserved parsed import for speaker enrichment |
 | `external_transcript_original.*` | Copy of original transcript (external only) |

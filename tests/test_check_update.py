@@ -7,7 +7,7 @@ import urllib.error
 from unittest.mock import patch
 
 import pytest
-from conftest import import_script
+from conftest import REPO_ROOT, import_script
 
 update = import_script("check_update.py")
 SHA = "a" * 40
@@ -63,26 +63,36 @@ def test_same_revision_up_to_date(monkeypatch):
     assert not update.check({"repo": "test/repo", "installed_revision": SHA})
 
 
-def test_apply_updates_all_payload_and_metadata(installation, monkeypatch):
-    scripts, config = installation
-    serve(monkeypatch)
+@pytest.mark.parametrize("assistant", update.ASSISTANTS)
+def test_apply_updates_all_payload_and_metadata(tmp_path, monkeypatch, assistant):
+    install = import_script("./install_video2pr.py")
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    install.install_all(fresh, [assistant], False)
+
+    skill_dir = update.ASSISTANTS[assistant]["skill_dir"]
+    manifest = f"{skill_dir}/.video2pr_install.json"
+    fresh_config = json.loads((fresh / manifest).read_text(encoding="utf-8"))
+    project = tmp_path / "updated"
+    scripts = project / skill_dir / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts.parent / "SKILL.md").write_text("old skill")
+    config = {"repo": "test/repo", "skill_dir": skill_dir, "installed_revision": "b" * 40}
+
+    def fetch(url):
+        _, source = url.split(f"/{SHA}/", 1)
+        return (REPO_ROOT / source).read_text(encoding="utf-8")
+
+    monkeypatch.setattr(update, "fetch_json", lambda url: {"sha": SHA})
+    monkeypatch.setattr(update, "fetch_text", fetch)
     update.apply_update(config, scripts)
     assert config["installed_revision"] == SHA
-    assert (scripts.parent / "agents/openai.yaml").is_file()
-    assert (
-        ".agents/skills/video2pr/scripts/check_deps.py" in (scripts.parent / "SKILL.md").read_text()
-    )
-    assert json.loads((scripts.parent / ".video2pr_install.json").read_text()) == config
-    assert len(config["file_hashes"]) == len(update.SCRIPT_NAMES) + 3
-
-
-def test_apply_copilot_root_agent(tmp_path, monkeypatch):
-    scripts = tmp_path / ".github/skills/video2pr/scripts"
-    scripts.mkdir(parents=True)
-    config = {"repo": "test/repo", "skill_dir": ".github/skills/video2pr"}
-    serve(monkeypatch)
-    update.apply_update(config, scripts)
-    assert (tmp_path / ".github/agents/video2pr.agent.md").is_file()
+    assert json.loads((project / manifest).read_text(encoding="utf-8")) == config
+    assert config["file_hashes"] == fresh_config["file_hashes"]
+    for _, path in update.payload_files(skill_dir):
+        assert (project / path).read_text(encoding="utf-8") == (fresh / path).read_text(
+            encoding="utf-8"
+        )
 
 
 @pytest.mark.parametrize("failure", ["transcribe.py", "SKILL.md", "environment.yml", "openai.yaml"])
